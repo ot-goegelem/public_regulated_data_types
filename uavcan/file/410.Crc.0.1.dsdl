@@ -3,14 +3,20 @@
 # The CRC is computed using the CRC-32C algorithm documented in the Cyphal specification.
 # The CRC is computed over the contents of the file or directory, not over the metadata.
 #
+# The CRC is meant as an integrity check for subsequent requests on the same server, e.g. to detect that a file
+# or a directory has changed during a transfer or a listing. It is not meant as a protection against deliberate
+# modifications.
+#
 # Case File:
 #   - If the path points to a file, the CRC is computed over the contents of the file.
-
+#
 # Case Directory:
-#   - If the path points to a directory, the CRC is computed over a concatenation of the filenames.
-#   - The filenames are concatenated with a newline character (\n).
-#   - The filenames only contain the base name of the file, not the full path.
-#   - The content of sub-directories are not included in the CRC computation.
+#   - If the path points to a directory, the CRC is computed over a concatenation of the entry names.
+#   - The entry names are exactly the bytes returned in 'entry_base_name' by uavcan.file.List for this directory,
+#     i.e. only the base name, not the full path. No normalization (case, encoding) is applied.
+#   - The entry names are concatenated in the order of the 'entry_index' of uavcan.file.List.
+#   - Each entry name is prefixed with its length in bytes as a uint8 (the same way uavcan.file.Path is serialized).
+#   - The content of sub-directories is not included in the CRC computation.
 #
 #   - Example:
 #      - Filesystem
@@ -21,25 +27,26 @@
 #        ├── file1.txt
 #        └── file2.txt
 #
-#	   - The CRC request on the directory 'dir' will compute the CRC over the following content:
-#        """
-#            sub-dir
-#            file1.txt
-#            file2.txt
-#		 """
-#        i.e.: "sub-dir\nfile1.txt\nfile2.txt"
-# 	   - via python
-#       ``` python
-#           ls=[
-#               "sub-dir",
-#               "file1.txt",
-#               "file2.txt",
-#           ]
-#           crc = CRC32C()
-#           crc.add(bytes("\n".join(ls), encoding='ascii'))
-#           print(f"0x{crc.value:08x}")
-#       ```
-#      - The CRC-32C value will be 0xecd3cb62
+#      - uavcan.file.List on 'dir' returns the entries in the following order:
+#        0: sub-dir
+#        1: file1.txt
+#        2: file2.txt
+#
+#      - The CRC request on the directory 'dir' will compute the CRC over the following content:
+#        "\x07sub-dir\x09file1.txt\x09file2.txt"
+#
+#      - via python
+#        ```python
+#        ls = [
+#            b"sub-dir",
+#            b"file1.txt",
+#            b"file2.txt",
+#        ]
+#        crc = CRC32C()
+#        crc.add(b"".join(bytes([len(name)]) + name for name in ls))
+#        print(f"0x{crc.value:08x}")
+#        ```
+#      - The CRC-32C value will be 0x9c301a3a
 
 Path.2.0 path
 
